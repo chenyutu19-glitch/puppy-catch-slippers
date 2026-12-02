@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>小狗接拖鞋 — Puppy Catch Slippers</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #fff7e6; color: #333; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; padding: 16px;
+  }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  p.sub { font-size: 14px; color: #888; margin-bottom: 10px; text-align: center; }
+  #wrap { position: relative; width: 100%; max-width: 480px; }
+  canvas {
+    display: block; width: 100%; height: auto; background: #ffe9b8;
+    border: 3px solid #d9a441; border-radius: 16px; touch-action: none;
+  }
+  #hud {
+    display: flex; justify-content: space-between; gap: 8px;
+    width: 100%; max-width: 480px; margin: 10px 0; font-size: 16px; font-weight: bold;
+  }
+  #hud span { background: #fff; border: 1px solid #eee; border-radius: 10px; padding: 6px 10px; }
+  button {
+    font-size: 18px; padding: 10px 22px; border: none; border-radius: 999px;
+    background: #ff8c42; color: #fff; cursor: pointer; margin-top: 10px;
+  }
+  button:hover { background: #f07a2e; }
+  #howto { max-width: 480px; font-size: 14px; line-height: 1.7; color: #555; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <h1>🐶 小狗接拖鞋</h1>
+  <p class="sub">Puppy Catch Slippers · 一句话提示做出来的小游戏</p>
+  <div id="hud">
+    <span>分数 Score: <b id="score">0</b></span>
+    <span>生命 Lives: <b id="lives">❤️❤️❤️</b></span>
+    <span>最高 Best: <b id="best">0</b></span>
+  </div>
+  <div id="wrap">
+    <canvas id="game" width="480" height="640"></canvas>
+  </div>
+  <button id="startBtn">▶ 开始游戏 / 重新开始</button>
+  <div id="howto">
+    <b>怎么玩：</b>左右箭头键或 A / D 移动小狗，也可以用鼠标 / 手指左右拖动。
+    接到拖鞋 👟 加 10 分，接到水碗 💧 扣 1 条命，3 条命用完游戏结束。
+    东西越掉越快，坚持越久分数越高。按 R 也可以重新开始。
+  </div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var scoreEl = document.getElementById("score");
+  var livesEl = document.getElementById("lives");
+  var bestEl = document.getElementById("best");
+  var startBtn = document.getElementById("startBtn");
+  var W = canvas.width, H = canvas.height;
+
+  var state = "ready"; // ready | playing | over
+  var score = 0, lives = 3, best = 0;
+  var puppy = { x: W / 2, y: H - 70, w: 84, h: 64, speed: 7 };
+  var items = [];
+  var spawnTimer = 0, frame = 0, speedLevel = 1;
+  var keys = {};
+
+  function reset() {
+    score = 0; lives = 3; items = []; spawnTimer = 0; frame = 0; speedLevel = 1;
+    puppy.x = W / 2;
+    updateHud();
+  }
+  function updateHud() {
+    scoreEl.textContent = score;
+    livesEl.textContent = lives > 0 ? "❤️".repeat(lives) : "💔";
+    bestEl.textContent = best;
+  }
+  function spawnItem() {
+    var isSlipper = Math.random() < 0.68;
+    items.push({
+      x: 30 + Math.random() * (W - 60),
+      y: -30,
+      vy: 2.2 + Math.random() * 1.6 + speedLevel * 0.35,
+      kind: isSlipper ? "slipper" : "bowl",
+      emoji: isSlipper ? "👟" : "💧",
+      size: isSlipper ? 38 : 34
+    });
+  }
+  function drawPuppy() {
+    ctx.font = "64px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🐶", puppy.x, puppy.y);
+    // simple ground shadow
+    ctx.fillStyle = "rgba(0,0,0,0.08)";
+    ctx.beginPath();
+    ctx.ellipse(puppy.x, puppy.y + 36, 42, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // sky / floor
+    ctx.fillStyle = "#ffe9b8"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#f7d774"; ctx.fillRect(0, H - 24, W, 24);
+    ctx.fillStyle = "#c98f2e"; ctx.font = "20px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("🏠 玄关 · 接住拖鞋，别碰水碗！", 12, 30);
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      ctx.font = it.size + "px serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(it.emoji, it.x, it.y);
+    }
+    drawPuppy();
+    if (state === "ready") {
+      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText("🐶 小狗接拖鞋", W / 2, H / 2 - 30);
+      ctx.font = "18px sans-serif";
+      ctx.fillText("点下面按钮开始，接拖鞋加分", W / 2, H / 2 + 10);
+      ctx.fillText("碰到水碗扣 1 条命", W / 2, H / 2 + 40);
+    }
+    if (state === "over") {
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText("游戏结束！", W / 2, H / 2 - 30);
+      ctx.font = "20px sans-serif";
+      ctx.fillText("得分：" + score + "　最高：" + best, W / 2, H / 2 + 10);
+      ctx.fillText("点按钮再玩一次", W / 2, H / 2 + 45);
+    }
+  }
+  function update() {
+    if (state !== "playing") { draw(); return; }
+    frame++;
+    if (frame % 600 === 0) speedLevel++;
+    if (keys.ArrowLeft || keys.a || keys.A) puppy.x -= puppy.speed;
+    if (keys.ArrowRight || keys.d || keys.D) puppy.x += puppy.speed;
+    if (puppy.x < 42) puppy.x = 42;
+    if (puppy.x > W - 42) puppy.x = W - 42;
+    spawnTimer--;
+    if (spawnTimer <= 0) { spawnItem(); spawnTimer = Math.max(22, 52 - speedLevel * 3); }
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      it.y += it.vy;
+      // caught? puppy head area
+      if (it.y > puppy.y - 34 && it.y < puppy.y + 30 && Math.abs(it.x - puppy.x) < 52) {
+        if (it.kind === "slipper") { score += 10; }
+        else { lives -= 1; }
+        items.splice(i, 1);
+        updateHud();
+        if (lives <= 0) {
+          state = "over";
+          if (score > best) best = score;
+          updateHud();
+        }
+        continue;
+      }
+      if (it.y > H + 30) items.splice(i, 1);
+    }
+    draw();
+  }
+  function loop() { update(); requestAnimationFrame(loop); }
+  function startGame() { reset(); state = "playing"; startBtn.textContent = "↻ 重新开始"; }
+  startBtn.addEventListener("click", startGame);
+  document.addEventListener("keydown", function (e) {
+    keys[e.key] = true;
+    if (e.key === "r" || e.key === "R") startGame();
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.preventDefault();
+  });
+  document.addEventListener("keyup", function (e) { keys[e.key] = false; });
+  function moveTo(clientX) {
+    var rect = canvas.getBoundingClientRect();
+    var x = (clientX - rect.left) * (W / rect.width);
+    puppy.x = Math.max(42, Math.min(W - 42, x));
+  }
+  canvas.addEventListener("pointermove", function (e) { if (state === "playing") moveTo(e.clientX); });
+  canvas.addEventListener("pointerdown", function (e) {
+    if (state !== "playing") { startGame(); return; }
+    moveTo(e.clientX);
+  });
+  updateHud();
+  draw();
+  loop();
+})();
+</script>
+</body>
+</html>
